@@ -224,7 +224,7 @@ const TOP_HEADLINES: Record<Top, string[]> = {
   sweater: ['Sweater weather!', 'Cozy sweater time', 'Grab a sweater'],
   lightJacket: ['Bring a light jacket', 'Light jacket kind of day', 'Jacket on, zipper optional'],
   heavyJacket: ['Bundle up in a warm coat', 'Big coat day', 'Coat, hat and scarf!'],
-  parka: ['Full parka mode!', 'Bundle up big time', 'Puffy parka, hood up!'],
+  parka: ['Full parka mode!', 'Bundle up big time', 'Biggest coat you own'],
 };
 
 const FEEL_WORDS: Record<Feel, string> = {

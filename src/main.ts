@@ -1,10 +1,11 @@
 import './style.css';
 import { describe, outfitFor, summarizeDay, type Outfit, type Top, type Sky } from './outfit';
-import { renderScene } from './illustration';
+import { HAIRSTYLES, randomPersona, renderScene, type Persona } from './illustration';
 import { currentPosition, fetchForecast, searchPlaces, type Forecast, type Place } from './weather';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const PLACE_KEY = 'friendly-weather:place';
+const PERSONA_KEY = 'friendly-weather:persona';
 
 type Day = 'today' | 'tomorrow';
 
@@ -12,9 +13,28 @@ interface State {
   place: Place | null;
   forecast: Forecast | null;
   day: Day;
+  persona: Persona;
 }
 
-const state: State = { place: loadPlace(), forecast: null, day: 'today' };
+const state: State = { place: loadPlace(), forecast: null, day: 'today', persona: loadPersona() };
+
+function loadPersona(): Persona {
+  try {
+    const p = JSON.parse(localStorage.getItem(PERSONA_KEY) ?? 'null') as Persona | null;
+    if (p && (HAIRSTYLES as readonly string[]).includes(p.hair)) return p;
+  } catch {
+    /* fall through */
+  }
+  const fresh = randomPersona();
+  localStorage.setItem(PERSONA_KEY, JSON.stringify(fresh));
+  return fresh;
+}
+
+function newPersona() {
+  state.persona = randomPersona();
+  localStorage.setItem(PERSONA_KEY, JSON.stringify(state.persona));
+  render();
+}
 
 function loadPlace(): Place | null {
   try {
@@ -45,7 +65,7 @@ function showPicker(message?: string) {
   app.innerHTML = `<div class="card center picker">
     <h1>Where are you?</h1>
     ${message ? `<p class="muted">${esc(message)}</p>` : ''}
-    <button class="btn primary" id="locate">📍 Use my location</button>
+    <button class="btn primary" id="locate">Use my location</button>
     <p class="muted or">or</p>
     <form id="search" class="search" autocomplete="off">
       <input id="q" type="search" placeholder="Type a town or city" aria-label="Town or city" required />
@@ -121,14 +141,14 @@ async function load() {
 }
 
 const SKY_TINT: Record<Sky, string> = {
-  clear: '#cfeaff',
-  partly: '#d9edf9',
-  cloudy: '#dfe5ec',
-  fog: '#e6eaee',
-  drizzle: '#d6dee7',
-  rain: '#cdd6e0',
-  snow: '#eaf1f8',
-  storm: '#b9c1ce',
+  clear: '#e4eef1',
+  partly: '#e6edef',
+  cloudy: '#e8eaea',
+  fog: '#ecece6',
+  drizzle: '#e2e7ea',
+  rain: '#dde3e7',
+  snow: '#edf1f3',
+  storm: '#d5d9dd',
 };
 
 const TOP_NAME: Record<Top, string> = {
@@ -170,23 +190,26 @@ function render() {
 
   app.innerHTML = `<div class="card">
     <header class="top">
-      <button class="place" id="change" title="Change place">📍 ${esc(state.place!.name)}</button>
+      <button class="place" id="change" title="Change place">${esc(state.place!.name)}</button>
       <div class="tabs" role="tablist">
         <button role="tab" class="tab" aria-selected="${state.day === 'today'}" data-day="today">${todayDone ? 'Today (done)' : 'Today'}</button>
         <button role="tab" class="tab" aria-selected="${state.day === 'tomorrow'}" data-day="tomorrow">Tomorrow</button>
       </div>
     </header>
     <figure class="figure">
-      ${renderScene(outfit, date.length + summary.wetHours)}
+      ${renderScene(outfit, state.persona, date.length + summary.wetHours)}
+      <button class="shuffle" id="shuffle" title="Show someone else">↻ someone else</button>
       <figcaption class="sr-only">Illustration of someone dressed for ${dayName}: ${esc(checklist(outfit).join(', '))}.</figcaption>
     </figure>
     <h1 class="headline">${esc(copy.headline)}</h1>
     <ul class="details">${copy.details.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
     <ul class="wear" aria-label="What to wear">${checklist(outfit).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
     <p class="foot muted">Dressing for the daytime, morning till evening</p>
-  </div>`;
+  </div>
+  <p class="credit muted">Illustrations: <a href="https://www.openpeeps.com" target="_blank" rel="noopener">Open Peeps</a> by Pablo Stanley</p>`;
 
   document.querySelector('#change')!.addEventListener('click', () => showPicker());
+  document.querySelector('#shuffle')!.addEventListener('click', newPersona);
   document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
     b.addEventListener('click', () => {
       state.day = b.dataset.day as Day;
@@ -224,7 +247,7 @@ function renderGallery() {
         snowHours: code === 73 ? 4 : 0,
         stormHours: code === 95 ? 2 : 0,
       });
-      return `<figure>${renderScene(o)}<figcaption><b>${label}</b><br>${esc(describe(o).headline)}</figcaption></figure>`;
+      return `<figure>${renderScene(o, randomPersona())}<figcaption><b>${label}</b><br>${esc(describe(o).headline)}</figcaption></figure>`;
     })
     .join('')}</div>`;
 }

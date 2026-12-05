@@ -1,427 +1,385 @@
 import type { Outfit, Sky, Top } from './outfit';
+import { ACCESSORIES, BUST, FACE, HAIR, type AccessoriesName, type BustName, type FaceName, type HairName } from './art/peeps';
 
 /**
- * Builds an SVG scene: the day's sky behind a little person dressed for it.
- * Pure string building, so it's easy to render anywhere (and to test).
+ * Editorial-poster style scene: an Open Peeps character (hand-drawn ink, CC0)
+ * dressed for the day, in front of a flat, print-like sky. The weather props
+ * (sun, clouds, rain, umbrella, scarf…) are drawn here in the same ink style.
+ *
+ * Canvas: 1000 × 1250. The character is drawn in the Open Peeps 850 × 1200
+ * space, scaled into the lower part of the canvas as a chest-up portrait.
  */
 
-type Pt = [number, number];
+const INK = '#1f1d1a';
+const PAPER = '#fffdf8';
+const W = 1000;
+const H = 1250;
 
-const SKIN = '#f3c9a6';
-const SKIN_SHADE = '#e3b08c';
-const HAIR = '#5b3a29';
-const INK = '#3a2e2a';
-const PANTS = '#3d5a80';
-const SHORTS = '#c9a978';
+// Where the character sits on the canvas.
+const PERSON_X = 151;
+const PERSON_Y = 268;
+const PERSON_SCALE = 0.82;
+/** Neck centre in canvas space (used for the scarf). */
+const NECK: [number, number] = [497, 728];
 
-interface TopStyle {
-  color: string;
-  shade: string;
-  sleeve: 'short' | 'long';
-  armWidth: number;
+// ───────────────────────── Character ─────────────────────────
+
+export interface Persona {
+  hair: HairName;
+  glasses: AccessoriesName | null;
+  /** Varies which shirt / sweater / jacket from a bracket gets picked. */
+  style: number;
 }
 
-const TOP_STYLE: Record<Top, TopStyle> = {
-  tshirt: { color: '#ffb84d', shade: '#f29a2e', sleeve: 'short', armWidth: 20 },
-  longsleeve: { color: '#6cc4a1', shade: '#4fa883', sleeve: 'long', armWidth: 20 },
-  sweater: { color: '#e86f68', shade: '#c9524c', sleeve: 'long', armWidth: 23 },
-  lightJacket: { color: '#4f8fd8', shade: '#3a74b8', sleeve: 'long', armWidth: 23 },
-  heavyJacket: { color: '#2f7f78', shade: '#22625c', sleeve: 'long', armWidth: 28 },
-  parka: { color: '#d07a3c', shade: '#ad5f28', sleeve: 'long', armWidth: 30 },
+/** Everyday hairstyles (no hats) a persona can have. */
+export const HAIRSTYLES = (Object.keys(HAIR) as HairName[]).filter((h) => h !== 'Beanie' && h !== 'HatHip');
+/** Head coverings that stay on whatever the weather. */
+const KEEP_HEADWEAR: HairName[] = ['Hijab', 'Turban'];
+
+export function randomPersona(rand = Math.random): Persona {
+  const glasses: Array<AccessoriesName | null> = [null, null, null, 'GlassRound', 'GlassButterfly'];
+  return {
+    hair: HAIRSTYLES[Math.floor(rand() * HAIRSTYLES.length)],
+    glasses: glasses[Math.floor(rand() * glasses.length)],
+    style: Math.floor(rand() * 1000),
+  };
+}
+
+const BODIES: Record<Top, BustName[]> = {
+  tshirt: ['Shirt', 'PocketShirt', 'SportyShirt', 'Thunder', 'StripedShirt'],
+  longsleeve: ['ButtonShirt', 'Coffee', 'Geek'],
+  sweater: ['Sweater', 'SweaterDots', 'PoloSweater', 'PointingUp', 'Turtleneck'],
+  lightJacket: ['DotJacket', 'ShirtCoat', 'BlazerBlackTee', 'Hoodie'],
+  heavyJacket: ['FurJacket'],
+  parka: ['FurJacket'],
 };
 
-const SKY_GRADIENT: Record<Sky, [string, string]> = {
-  clear: ['#6ec3ff', '#d9f1ff'],
-  partly: ['#86c8f2', '#e3f2fb'],
-  cloudy: ['#a7b6c6', '#e1e7ee'],
-  fog: ['#c3ccd5', '#eef1f4'],
-  drizzle: ['#93a5b8', '#d3dce5'],
-  rain: ['#7a8da2', '#bfcad6'],
-  snow: ['#bfd0e2', '#f1f5fa'],
-  storm: ['#4b5568', '#8590a3'],
-};
+export function bodyFor(o: Outfit, persona: Persona): BustName {
+  const options = BODIES[o.top];
+  return options[persona.style % options.length];
+}
 
-/** Tiny seeded PRNG so raindrops don't jump around between renders. */
+function faceFor(o: Outfit): FaceName {
+  if (o.sky === 'storm') return 'Awe';
+  if (o.veryWindy || o.feel === 'freezing') return 'Driven';
+  switch (o.feel) {
+    case 'hot':
+    case 'warm':
+      return 'Smile';
+    case 'mild':
+      return 'Calm';
+    case 'cool':
+      return 'Cute';
+    case 'chilly':
+      return 'Cheeky';
+    default:
+      return o.sky === 'snow' ? 'Cute' : 'Driven';
+  }
+}
+
+function hairFor(o: Outfit, p: Persona): HairName {
+  if (KEEP_HEADWEAR.includes(p.hair)) return p.hair;
+  if (o.beanie) return 'Beanie';
+  if (o.sunHat) return 'HatHip';
+  return p.hair;
+}
+
+function person(o: Outfit, p: Persona): string {
+  const accessory = o.sunglasses ? 'SunglassWayfarer' : p.glasses;
+  return `<g class="person"><g transform="translate(${PERSON_X} ${PERSON_Y}) scale(${PERSON_SCALE})">
+    ${BUST[bodyFor(o, p)]}
+    <g transform="translate(225 0)">
+      ${HAIR[hairFor(o, p)]}
+      <g transform="translate(159 186)">${FACE[faceFor(o)]}</g>
+      ${accessory ? `<g transform="translate(47 241)">${ACCESSORIES[accessory]}</g>` : ''}
+    </g>
+  </g></g>`;
+}
+
+// ───────────────────────── Palette ─────────────────────────
+
+interface Palette {
+  bg: string;
+  hill: string;
+  hill2: string;
+  accent: string;
+}
+
+function palette(o: Outfit): Palette {
+  const hot = o.feel === 'hot';
+  const map: Record<Sky, Palette> = {
+    clear: hot
+      ? { bg: '#f6c7a1', hill: '#eaa77d', hill2: '#df9365', accent: '#e4683a' }
+      : { bg: '#bcdbe9', hill: '#9fc7a8', hill2: '#86b592', accent: '#f0b43c' },
+    partly: { bg: '#c7dce4', hill: '#a5c6ad', hill2: '#8db598', accent: '#f0b43c' },
+    cloudy: { bg: '#ccd3d6', hill: '#aebdb3', hill2: '#9aada1', accent: '#d9dfe1' },
+    fog: { bg: '#d9dad2', hill: '#c3c7bc', hill2: '#b4b9ad', accent: '#ecebe4' },
+    drizzle: { bg: '#adbecb', hill: '#93ab9f', hill2: '#819b8f', accent: '#e2675a' },
+    rain: { bg: '#90a7b9', hill: '#7d9a8e', hill2: '#6c8a7e', accent: '#e2675a' },
+    snow: { bg: '#d8e4ec', hill: '#f4f6f6', hill2: '#e6ecef', accent: '#c8553d' },
+    storm: { bg: '#4d5967', hill: '#3f4c54', hill2: '#36424a', accent: '#f2c14e' },
+  };
+  return map[o.sky];
+}
+
+// ───────────────────────── Helpers ─────────────────────────
+
+/** Tiny seeded PRNG so the scene is stable between renders. */
 function rng(seed: number) {
   let s = seed >>> 0 || 1;
   return () => {
     s ^= s << 13;
     s ^= s >>> 17;
     s ^= s << 5;
-    return ((s >>> 0) % 10_000) / 10_000;
+    return ((s >>> 0) % 100_000) / 100_000;
   };
 }
 
-const pts = (p: Pt[]) => p.map(([x, y]) => `${x},${y}`).join(' ');
+const f = (n: number) => n.toFixed(1);
 
-function lerp(a: Pt, b: Pt, t: number): Pt {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+/** A slightly wobbly circle path, for a hand-drawn feel. */
+function wobblyCircle(cx: number, cy: number, r: number, seed: number, wobble = 0.03): string {
+  const rand = rng(seed);
+  const n = 14;
+  const p = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const rr = r * (1 + (rand() - 0.5) * wobble * 2);
+    return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+  });
+  let d = `M${f((p[0][0] + p[n - 1][0]) / 2)} ${f((p[0][1] + p[n - 1][1]) / 2)}`;
+  for (let i = 0; i < n; i++) {
+    const c = p[i];
+    const next = p[(i + 1) % n];
+    d += ` Q${f(c[0])} ${f(c[1])} ${f((c[0] + next[0]) / 2)} ${f((c[1] + next[1]) / 2)}`;
+  }
+  return d + 'Z';
+}
+
+/** Cloud outline made of bumps along the top and a flat-ish bottom. */
+function cloudPath(x: number, y: number, w: number, h: number): string {
+  const r1 = h * 0.42;
+  const r2 = h * 0.58;
+  const r3 = h * 0.38;
+  return `M${x} ${y + h}
+    C${x - r1 * 0.9} ${y + h} ${x - r1 * 0.9} ${y + h - r1 * 1.3} ${x + w * 0.08} ${y + h - r1 * 1.05}
+    C${x + w * 0.08} ${y + h - r1 * 2.3} ${x + w * 0.38} ${y + h - r1 * 2.4} ${x + w * 0.42} ${y + h - r1 * 1.6}
+    C${x + w * 0.46} ${y + h - r2 * 2.9} ${x + w * 0.86} ${y + h - r2 * 2.8} ${x + w * 0.8} ${y + h - r2 * 1.35}
+    C${x + w + r3 * 0.9} ${y + h - r3 * 2} ${x + w + r3 * 1.4} ${y + h} ${x + w} ${y + h}
+    Z`;
+}
+
+function cloud(x: number, y: number, w: number, h: number, fill: string, cls: string): string {
+  const d = cloudPath(x, y, w, h);
+  return `<g class="cloud ${cls}">
+    <path d="${d}" fill="${INK}" opacity=".12" transform="translate(10 12)"/>
+    <path d="${d}" fill="${fill}"/>
+    <path d="${d}" fill="none" stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" transform="translate(-5 -4)"/>
+  </g>`;
 }
 
 // ───────────────────────── Sky ─────────────────────────
 
-function cloud(x: number, y: number, scale: number, fill: string, cls = ''): string {
-  return `<g class="cloud ${cls}" transform="translate(${x} ${y}) scale(${scale})">
-    <ellipse cx="0" cy="12" rx="62" ry="22" fill="${fill}"/>
-    <circle cx="-26" cy="0" r="26" fill="${fill}"/>
-    <circle cx="8" cy="-12" r="34" fill="${fill}"/>
-    <circle cx="38" cy="4" r="22" fill="${fill}"/>
+function sunDisc(cx: number, cy: number, r: number, color: string, rays: boolean): string {
+  const rayLines = rays
+    ? `<g class="sun-rays" stroke="${INK}" stroke-width="6" stroke-linecap="round" fill="none">${Array.from({ length: 16 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2;
+        const r1 = r + 28;
+        const r2 = r + (i % 2 ? 58 : 80);
+        return `<line x1="${f(cx + Math.cos(a) * r1)}" y1="${f(cy + Math.sin(a) * r1)}" x2="${f(cx + Math.cos(a) * r2)}" y2="${f(cy + Math.sin(a) * r2)}"/>`;
+      }).join('')}</g>`
+    : '';
+  return `<g class="sun">
+    ${rayLines}
+    <path d="${wobblyCircle(cx, cy, r, 3)}" fill="${color}"/>
+    <path d="${wobblyCircle(cx - 9, cy - 7, r, 11)}" fill="none" stroke="${INK}" stroke-width="6"/>
   </g>`;
 }
 
-function sun(x: number, y: number, r: number): string {
-  const rays = Array.from({ length: 12 }, (_, i) => {
-    const a = (i / 12) * Math.PI * 2;
-    const x1 = Math.cos(a) * (r + 10);
-    const y1 = Math.sin(a) * (r + 10);
-    const x2 = Math.cos(a) * (r + 26);
-    const y2 = Math.sin(a) * (r + 26);
-    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
-  }).join('');
-  return `<g transform="translate(${x} ${y})">
-    <g class="sun-rays" stroke="#ffd447" stroke-width="7" stroke-linecap="round">${rays}</g>
-    <circle r="${r}" fill="#ffd447"/>
-    <circle r="${r - 8}" fill="#ffe27a"/>
-    <circle cx="-8" cy="-2" r="3" fill="${INK}" opacity=".55"/>
-    <circle cx="8" cy="-2" r="3" fill="${INK}" opacity=".55"/>
-    <path d="M-8 8 Q0 15 8 8" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".55"/>
-  </g>`;
-}
-
-function skyLayer(o: Outfit): string {
-  const s = o.sky;
+function skyLayer(o: Outfit, pal: Palette): string {
   const parts: string[] = [];
-  if (s === 'clear') parts.push(sun(72, 74, 34));
-  if (s === 'partly') {
-    parts.push(sun(78, 70, 32));
-    parts.push(cloud(96, 104, 0.75, '#ffffff', 'drift-slow'));
-    parts.push(cloud(330, 60, 0.6, '#ffffff', 'drift'));
-  }
-  if (s === 'cloudy' || s === 'fog') {
-    parts.push(cloud(90, 70, 1, '#f4f6f8', 'drift-slow'));
-    parts.push(cloud(300, 55, 0.85, '#e7ebef', 'drift'));
-    parts.push(cloud(340, 140, 0.6, '#ffffff', 'drift-slow'));
-  }
-  if (s === 'drizzle' || s === 'rain' || s === 'snow') {
-    const c = s === 'snow' ? '#f2f5f9' : s === 'drizzle' ? '#c9d2dc' : '#9aa7b6';
-    parts.push(cloud(85, 60, 1.05, c, 'drift-slow'));
-    parts.push(cloud(310, 50, 0.95, c, 'drift'));
-  }
-  if (s === 'storm') {
-    parts.push(cloud(85, 60, 1.1, '#5f6a7c', 'drift-slow'));
-    parts.push(cloud(310, 50, 1, '#6c7789', 'drift'));
-    parts.push(
-      `<polygon class="bolt" points="${pts([
-        [88, 92], [64, 150], [86, 150], [70, 200], [116, 132], [92, 132], [108, 92],
-      ])}" fill="#ffe04d" stroke="#f5b700" stroke-width="3" stroke-linejoin="round"/>`,
-    );
+  switch (o.sky) {
+    case 'clear':
+      parts.push(sunDisc(300, 330, o.feel === 'hot' ? 200 : 165, pal.accent, true));
+      break;
+    case 'partly':
+      parts.push(sunDisc(290, 300, 140, pal.accent, true));
+      parts.push(cloud(70, 300, 260, 120, PAPER, 'drift-slow'));
+      parts.push(cloud(700, 150, 210, 95, PAPER, 'drift'));
+      break;
+    case 'cloudy':
+    case 'fog':
+      parts.push(cloud(60, 170, 300, 130, '#f3f2ee', 'drift-slow'));
+      parts.push(cloud(650, 110, 260, 115, PAPER, 'drift'));
+      parts.push(cloud(720, 420, 180, 80, '#ecebe6', 'drift-slow'));
+      break;
+    case 'drizzle':
+    case 'rain':
+      parts.push(cloud(40, 120, 300, 135, o.sky === 'rain' ? '#d7dde2' : '#e6e9ec', 'drift-slow'));
+      parts.push(cloud(690, 90, 250, 115, '#e1e5e8', 'drift'));
+      break;
+    case 'snow':
+      parts.push(cloud(50, 130, 300, 130, PAPER, 'drift-slow'));
+      parts.push(cloud(680, 100, 250, 115, PAPER, 'drift'));
+      break;
+    case 'storm':
+      parts.push(cloud(40, 110, 320, 140, '#8995a1', 'drift-slow'));
+      parts.push(cloud(670, 80, 270, 125, '#7a8693', 'drift'));
+      parts.push(`<g class="bolt">
+        <polygon points="190,300 120,470 185,470 140,620 290,410 215,410 262,300" fill="${pal.accent}"/>
+        <polygon points="190,300 120,470 185,470 140,620 290,410 215,410 262,300" fill="none" stroke="${INK}" stroke-width="6" stroke-linejoin="round" transform="translate(-6 -5)"/>
+      </g>`);
+      break;
   }
   return parts.join('');
 }
 
+function hills(pal: Pal): string {
+  return `<path d="M0 930 C180 860 330 900 470 930 S800 870 1000 905 L1000 ${H} L0 ${H} Z" fill="${pal.hill}"/>
+    <path d="M0 1010 C220 950 420 1010 600 990 S880 950 1000 985 L1000 ${H} L0 ${H} Z" fill="${pal.hill2}"/>
+    <path d="M0 930 C180 860 330 900 470 930 S800 870 1000 905" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" opacity=".8"/>`;
+}
+type Pal = Palette;
+
 function precipitation(o: Outfit, seed: number): string {
-  const r = rng(seed);
+  const rand = rng(seed);
   if (o.sky === 'rain' || o.sky === 'storm' || o.sky === 'drizzle') {
-    const n = o.sky === 'drizzle' ? 22 : 46;
-    const len = o.sky === 'drizzle' ? 9 : 16;
-    const slant = o.windy ? 8 : 2;
+    const n = o.sky === 'drizzle' ? 40 : 80;
+    const len = o.sky === 'drizzle' ? 22 : 42;
+    const slant = o.windy ? 22 : 8;
     const drops = Array.from({ length: n }, () => {
-      const x = Math.round(r() * 420 - 10);
-      const y = Math.round(r() * 420);
-      const d = (r() * 1.2).toFixed(2);
-      return `<line x1="${x}" y1="${y}" x2="${x - slant}" y2="${y + len}" style="animation-delay:-${d}s"/>`;
+      const x = Math.round(rand() * (W + 80) - 40);
+      const y = Math.round(rand() * H);
+      const l = len * (0.6 + rand() * 0.6);
+      const k = l / len;
+      return `<line x1="${x}" y1="${y}" x2="${f(x - slant * k)}" y2="${f(y + l)}" style="animation-delay:-${(rand() * 1.1).toFixed(2)}s"/>`;
     }).join('');
-    return `<g class="rain ${o.windy ? 'rain-windy' : ''}" stroke="#4f7bb0" stroke-width="3" stroke-linecap="round" opacity=".75">${drops}</g>`;
+    return `<g class="rain ${o.windy ? 'rain-windy' : ''}" stroke="${o.sky === 'storm' ? PAPER : INK}" stroke-width="5" stroke-linecap="round" opacity="${o.sky === 'storm' ? 0.6 : 0.55}">${drops}</g>`;
   }
   if (o.sky === 'snow') {
-    const flakes = Array.from({ length: 40 }, () => {
-      const x = Math.round(r() * 400);
-      const y = Math.round(r() * 420);
-      const rad = (2 + r() * 3.5).toFixed(1);
-      const d = (r() * 6).toFixed(2);
-      return `<circle cx="${x}" cy="${y}" r="${rad}" style="animation-delay:-${d}s"/>`;
+    const flakes = Array.from({ length: 55 }, () => {
+      const x = Math.round(rand() * W);
+      const y = Math.round(rand() * H);
+      const r = 6 + rand() * 9;
+      const delay = (rand() * 7).toFixed(2);
+      if (rand() < 0.35) {
+        // asterisk flake
+        return `<g class="flake" style="animation-delay:-${delay}s" stroke="${INK}" stroke-width="3.5" stroke-linecap="round">
+          <line x1="${x - r}" y1="${y}" x2="${x + r}" y2="${y}"/><line x1="${f(x - r / 2)}" y1="${f(y - r * 0.87)}" x2="${f(x + r / 2)}" y2="${f(y + r * 0.87)}"/><line x1="${f(x - r / 2)}" y1="${f(y + r * 0.87)}" x2="${f(x + r / 2)}" y2="${f(y - r * 0.87)}"/></g>`;
+      }
+      return `<circle class="flake" cx="${x}" cy="${y}" r="${f(r * 0.7)}" fill="${PAPER}" stroke="${INK}" stroke-width="3" style="animation-delay:-${delay}s"/>`;
     }).join('');
-    return `<g class="snow" fill="#ffffff">${flakes}</g>`;
+    return `<g class="snow">${flakes}</g>`;
   }
   if (o.sky === 'fog') {
-    return `<g class="fog" fill="#ffffff">
-      <rect x="-40" y="230" width="300" height="26" rx="13" opacity=".55"/>
-      <rect x="140" y="300" width="320" height="30" rx="15" opacity=".5"/>
-      <rect x="-60" y="365" width="280" height="24" rx="12" opacity=".5"/>
+    return `<g class="fog" stroke="${PAPER}" stroke-linecap="round" fill="none" opacity=".75">
+      <path d="M-40 560 q120 -26 240 0 t240 0 t240 0" stroke-width="34"/>
+      <path d="M300 760 q120 -26 240 0 t240 0 t240 0" stroke-width="40"/>
+      <path d="M-80 960 q120 -26 240 0 t240 0 t240 0" stroke-width="38"/>
+      <path d="M380 1120 q120 -26 240 0 t240 0" stroke-width="34"/>
     </g>`;
   }
   return '';
 }
 
-function windLayer(o: Outfit): string {
+function wind(o: Outfit): string {
   if (!o.windy) return '';
+  const gust = (d: string, delay: number) =>
+    `<path d="${d}" style="animation-delay:-${delay}s"/>`;
   const lines = [
-    'M-20 210 Q60 195 120 210 T250 205',
-    'M60 330 Q140 315 200 330 T330 325',
-    'M150 260 Q230 245 290 260 T420 255',
+    gust('M-20 620 C120 590 260 600 360 610 C430 618 450 560 410 545 C380 535 365 570 390 580', 0),
+    gust('M560 520 C680 500 800 505 900 515 C960 522 975 470 940 458 C915 450 900 480 922 490', 1.1),
+    gust('M600 860 C720 835 840 840 1020 850', 0.5),
   ];
-  const extra = o.veryWindy ? 'M-10 140 Q70 125 130 140 T260 135' : '';
-  const leaves = `<g class="leaf" fill="#7cb342"><ellipse cx="0" cy="0" rx="7" ry="4"/></g>
-    <g class="leaf leaf-2" fill="#e0a43a"><ellipse cx="0" cy="0" rx="7" ry="4"/></g>`;
-  return `<g class="wind" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".85">
-    ${[...lines, extra].filter(Boolean).map((d, i) => `<path d="${d}" style="animation-delay:-${i * 0.7}s"/>`).join('')}
-  </g>${o.sky === 'snow' ? '' : leaves}`;
+  if (o.veryWindy) lines.push(gust('M-20 430 C100 405 220 410 330 420', 1.6));
+  const leaf = (cls: string, color: string) =>
+    `<g class="leaf ${cls}"><path d="M0 0 C10 -16 32 -16 40 0 C32 16 10 16 0 0Z" fill="${color}" stroke="${INK}" stroke-width="4"/><line x1="0" y1="0" x2="36" y2="0" stroke="${INK}" stroke-width="3"/></g>`;
+  return `<g class="wind" stroke="${INK}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
+    ${o.sky === 'snow' ? '' : leaf('leaf-1', '#e0a03a') + leaf('leaf-2', '#8fae5b')}`;
 }
 
-function ground(o: Outfit): string {
-  const snowy = o.sky === 'snow' || o.feel === 'freezing';
-  const fill = snowy ? '#f6f9fc' : o.sky === 'clear' || o.sky === 'partly' ? '#8fd16a' : '#79b55e';
-  const edge = snowy ? '#dbe5ef' : '#67a24b';
-  const puddles =
-    o.sky === 'rain' || o.sky === 'storm'
-      ? `<ellipse cx="95" cy="462" rx="38" ry="7" fill="#6f95c4" opacity=".7"/>
-         <ellipse cx="318" cy="478" rx="30" ry="6" fill="#6f95c4" opacity=".7"/>`
-      : '';
-  const flowers =
-    !snowy && (o.feel === 'warm' || o.feel === 'hot' || o.feel === 'mild')
-      ? `<g><circle cx="60" cy="470" r="6" fill="#ff8fb1"/><circle cx="60" cy="470" r="2.5" fill="#ffe27a"/>
-         <circle cx="345" cy="455" r="6" fill="#fff"/><circle cx="345" cy="455" r="2.5" fill="#ffd447"/>
-         <circle cx="300" cy="492" r="5" fill="#ffb84d"/><circle cx="300" cy="492" r="2" fill="#fff"/></g>`
-      : '';
-  return `<path d="M0 438 Q100 418 200 432 T400 428 L400 520 L0 520 Z" fill="${fill}"/>
-    <path d="M0 438 Q100 418 200 432 T400 428" stroke="${edge}" stroke-width="3" fill="none"/>
-    ${puddles}${flowers}
-    <ellipse cx="200" cy="436" rx="70" ry="9" fill="#000" opacity=".1"/>`;
-}
+// ───────────────────────── Props ─────────────────────────
 
-// ───────────────────────── Person ─────────────────────────
-
-const HEAD: Pt = [200, 150];
-const L_SHOULDER: Pt = [167, 206];
-const R_SHOULDER: Pt = [233, 206];
-
-function arm(points: Pt[], style: TopStyle, outfit: Outfit, side: 'l' | 'r'): string {
-  const w = style.armWidth;
-  const [a, b] = points;
-  const hand = points[points.length - 1];
-  let sleeve: Pt[];
-  if (style.sleeve === 'short') sleeve = [a, lerp(a, b, 0.5)];
-  else sleeve = points.slice(0, -1).concat([lerp(points[points.length - 2], hand, 0.86)]);
-
-  const handFill = outfit.mittens ? '#e35d6a' : SKIN;
-  const cuff =
-    outfit.top === 'sweater' || outfit.top === 'heavyJacket' || outfit.top === 'parka'
-      ? `<circle cx="${sleeve[sleeve.length - 1][0]}" cy="${sleeve[sleeve.length - 1][1]}" r="${w / 2}" fill="${style.shade}"/>`
-      : '';
-  const fur =
-    outfit.top === 'parka'
-      ? `<circle cx="${sleeve[sleeve.length - 1][0]}" cy="${sleeve[sleeve.length - 1][1]}" r="${w / 2 + 1}" fill="#f3e7d3"/>`
-      : '';
-  return `<g class="arm arm-${side}">
-    <polyline points="${pts(points)}" fill="none" stroke="${SKIN}" stroke-width="${w - 4}" stroke-linecap="round" stroke-linejoin="round"/>
-    <polyline points="${pts(sleeve)}" fill="none" stroke="${style.color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
-    ${cuff}${fur}
-    <circle cx="${hand[0]}" cy="${hand[1]}" r="${outfit.mittens ? 13 : 10}" fill="${handFill}"/>
-  </g>`;
-}
-
-function legs(o: Outfit): string {
-  const top = o.top === 'parka' ? 340 : 296;
-  const parts: string[] = [];
-  for (const x of [184, 216]) {
-    parts.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="410" stroke="${SKIN}" stroke-width="22" stroke-linecap="round"/>`);
-    const pantsEnd = o.shorts ? 345 : 408;
-    parts.push(
-      `<line x1="${x}" y1="${top - 4}" x2="${x}" y2="${pantsEnd}" stroke="${o.shorts ? SHORTS : PANTS}" stroke-width="${o.shorts ? 28 : 26}" stroke-linecap="${o.shorts ? 'butt' : 'round'}"/>`,
-    );
+function umbrella(o: Outfit, pal: Palette): string {
+  const tilt = o.veryWindy ? -14 : o.windy ? -7 : 0;
+  const cx = 540;
+  const top = 40;
+  const rim = 300;
+  const left = 140;
+  const right = 940;
+  const n = 6;
+  const step = (right - left) / n;
+  // Canopy: dome + scalloped rim (right → left).
+  let canopy = `M${left} ${rim} C${left + 40} ${top + 40} ${right - 40} ${top + 40} ${right} ${rim}`;
+  for (let i = 1; i <= n; i++) {
+    const x = right - i * step;
+    canopy += ` Q${f(x + step / 2)} ${rim - 42} ${f(x)} ${rim}`;
   }
-  if (o.shorts) parts.push(`<rect x="168" y="292" width="64" height="20" rx="6" fill="${SHORTS}"/>`);
-  else if (o.top !== 'parka') parts.push(`<rect x="168" y="290" width="64" height="22" rx="8" fill="${PANTS}"/>`);
-  return parts.join('');
-}
-
-function feet(o: Outfit): string {
-  const out: string[] = [];
-  for (const [x, dir] of [[184, -1], [216, 1]] as const) {
-    if (o.rainBoots) {
-      out.push(`<rect x="${x - 15}" y="378" width="30" height="42" rx="7" fill="#ffd23f"/>
-        <ellipse cx="${x + dir * 6}" cy="420" rx="21" ry="9" fill="#f4bf1a"/>
-        <rect x="${x - 15}" y="378" width="30" height="7" rx="3" fill="#f4bf1a"/>`);
-    } else if (o.snowBoots) {
-      out.push(`<rect x="${x - 16}" y="384" width="32" height="36" rx="8" fill="#8a5a3c"/>
-        <ellipse cx="${x + dir * 6}" cy="420" rx="22" ry="10" fill="#6e4329"/>
-        <rect x="${x - 18}" y="378" width="36" height="12" rx="6" fill="#f3e7d3"/>`);
-    } else if (o.shorts) {
-      out.push(`<ellipse cx="${x + dir * 6}" cy="418" rx="19" ry="9" fill="#ff6f61"/>
-        <rect x="${x - 12}" y="404" width="24" height="12" rx="5" fill="#fff"/>`);
-    } else {
-      out.push(`<ellipse cx="${x + dir * 6}" cy="418" rx="19" ry="9" fill="#5a4636"/>`);
-    }
-  }
-  return out.join('');
-}
-
-function torso(o: Outfit, style: TopStyle, id: string): string {
-  const c = style.color;
-  const sh = style.shade;
-  switch (o.top) {
-    case 'tshirt':
-      return `<path d="M165 200 Q200 190 235 200 L240 300 Q200 308 160 300 Z" fill="${c}"/>
-        <path d="M188 196 Q200 206 212 196" stroke="${sh}" stroke-width="4" fill="none" stroke-linecap="round"/>
-        <polygon points="${pts(star(200, 248, 16, 7))}" fill="#fff" opacity=".9"/>`;
-    case 'longsleeve':
-      return `<clipPath id="${id}-ls"><path d="M165 200 Q200 190 235 200 L240 300 Q200 308 160 300 Z"/></clipPath>
-        <path d="M165 200 Q200 190 235 200 L240 300 Q200 308 160 300 Z" fill="${c}"/>
-        <g clip-path="url(#${id}-ls)" stroke="#fff" stroke-width="7" opacity=".55">
-          <line x1="150" y1="228" x2="250" y2="228"/><line x1="150" y1="254" x2="250" y2="254"/><line x1="150" y1="280" x2="250" y2="280"/>
-        </g>
-        <path d="M188 196 Q200 206 212 196" stroke="${sh}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
-    case 'sweater':
-      return `<path d="M163 200 Q200 189 237 200 L243 302 Q200 310 157 302 Z" fill="${c}"/>
-        <path d="M158 290 Q200 298 242 290 L243 306 Q200 314 157 306 Z" fill="${sh}"/>
-        <path d="M184 194 Q200 210 216 194" stroke="${sh}" stroke-width="9" fill="none" stroke-linecap="round"/>
-        <polyline points="168,248 178,238 188,248 198,238 208,248 218,238 228,248 236,240" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-        <g stroke="${sh}" stroke-width="2" opacity=".6">${[166, 176, 186, 196, 206, 216, 226, 236].map((x) => `<line x1="${x}" y1="294" x2="${x}" y2="306"/>`).join('')}</g>`;
-    case 'lightJacket':
-      return `<path d="M166 200 Q200 192 234 200 L238 300 Q200 306 162 300 Z" fill="#f7f4ef"/>
-        <path d="M164 200 Q180 194 192 196 L194 304 Q176 304 159 300 Z" fill="${c}"/>
-        <path d="M236 200 Q220 194 208 196 L206 304 Q224 304 241 300 Z" fill="${c}"/>
-        <path d="M180 196 L192 222 L190 196 Z M220 196 L208 222 L210 196 Z" fill="${sh}"/>
-        <rect x="170" y="258" width="14" height="4" rx="2" fill="${sh}"/><rect x="216" y="258" width="14" height="4" rx="2" fill="${sh}"/>`;
-    case 'heavyJacket':
-      return `<path d="M160 200 Q200 188 240 200 L247 318 Q200 328 153 318 Z" fill="${c}"/>
-        <g stroke="${sh}" stroke-width="3" fill="none" stroke-linecap="round">
-          <path d="M158 232 Q200 240 242 232"/><path d="M156 262 Q200 270 244 262"/><path d="M154 292 Q200 300 246 292"/>
-        </g>
-        <line x1="200" y1="204" x2="200" y2="324" stroke="#cfd8dc" stroke-width="3"/>
-        <path d="M176 196 Q200 186 224 196 L222 212 Q200 204 178 212 Z" fill="${sh}"/>`;
-    case 'parka':
-      return `<path d="M158 198 Q200 186 242 198 L256 360 Q200 372 144 360 Z" fill="${c}"/>
-        <path d="M146 350 Q200 362 254 350 L256 364 Q200 376 144 364 Z" fill="#f3e7d3"/>
-        <line x1="200" y1="210" x2="200" y2="362" stroke="${sh}" stroke-width="4"/>
-        ${[236, 270, 304].map((y) => `<rect x="192" y="${y}" width="16" height="6" rx="3" fill="#6e4329"/>`).join('')}
-        <rect x="160" y="300" width="26" height="22" rx="5" fill="${sh}"/><rect x="214" y="300" width="26" height="22" rx="5" fill="${sh}"/>`;
-  }
-}
-
-function star(cx: number, cy: number, R: number, r: number): Pt[] {
-  return Array.from({ length: 10 }, (_, i) => {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rad = i % 2 === 0 ? R : r;
-    return [+(cx + Math.cos(a) * rad).toFixed(1), +(cy + Math.sin(a) * rad).toFixed(1)] as Pt;
+  canopy += 'Z';
+  // Alternate panels in a darker shade.
+  const ribs = Array.from({ length: n - 1 }, (_, i) => {
+    const x = left + (i + 1) * step;
+    return `M${cx} ${top + 52} Q${f(cx + (x - cx) * 0.55)} ${top + 90} ${f(x)} ${rim - 6}`;
   });
-}
-
-function head(o: Outfit, style: TopStyle): string {
-  const [hx, hy] = HEAD;
-  const parts: string[] = [];
-
-  // Parka hood sits behind the head.
-  if (o.hoodUp) parts.push(`<circle cx="${hx}" cy="${hy - 2}" r="54" fill="${style.color}"/>`);
-
-  parts.push(`<rect x="191" y="178" width="18" height="24" rx="6" fill="${SKIN_SHADE}"/>`);
-  parts.push(`<circle cx="${hx}" cy="${hy}" r="38" fill="${SKIN}"/>`);
-
-  // Hair (hidden under hood; peeks out under beanie / hat).
-  if (!o.hoodUp) {
-    parts.push(`<path d="M162 152 Q156 104 200 106 Q246 104 238 152 Q232 126 206 124 Q196 136 176 132 Q166 138 162 152 Z" fill="${HAIR}"/>`);
-    if (o.windy && !o.beanie && !o.sunHat)
-      parts.push(`<path class="hair-flap" d="M232 128 Q256 118 266 126 Q252 128 240 140 Z" fill="${HAIR}"/>`);
-  }
-
-  // Face.
-  if (o.sunglasses) {
-    parts.push(`<g fill="${INK}"><rect x="174" y="142" width="22" height="15" rx="6"/><rect x="204" y="142" width="22" height="15" rx="6"/></g>
-      <line x1="196" y1="147" x2="204" y2="147" stroke="${INK}" stroke-width="3"/>
-      <rect x="178" y="145" width="6" height="3" rx="1.5" fill="#fff" opacity=".5"/>`);
-  } else {
-    parts.push(`<circle cx="186" cy="150" r="4.5" fill="${INK}"/><circle cx="214" cy="150" r="4.5" fill="${INK}"/>
-      <circle cx="187.5" cy="148.5" r="1.5" fill="#fff"/><circle cx="215.5" cy="148.5" r="1.5" fill="#fff"/>`);
-  }
-  const cheek = o.feel === 'cold' || o.feel === 'freezing' ? 0.75 : 0.45;
-  parts.push(`<circle cx="176" cy="164" r="7" fill="#ff8c94" opacity="${cheek}"/><circle cx="224" cy="164" r="7" fill="#ff8c94" opacity="${cheek}"/>`);
-  parts.push(`<path d="M189 166 Q200 177 211 166" stroke="${INK}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`);
-
-  if (o.hoodUp) {
-    parts.push(`<circle cx="${hx}" cy="${hy - 2}" r="44" fill="none" stroke="#f3e7d3" stroke-width="13" stroke-dasharray="7 4" stroke-linecap="round"/>`);
-  } else if (o.beanie) {
-    parts.push(`<path d="M161 140 Q160 98 200 96 Q240 98 239 140 Z" fill="#e35d6a"/>
-      <rect x="158" y="128" width="84" height="16" rx="8" fill="#c94452"/>
-      <circle class="${o.windy ? 'pompom' : ''}" cx="200" cy="92" r="11" fill="#fff"/>`);
-  } else if (o.sunHat) {
-    parts.push(`<g class="${o.windy ? 'hat-wobble' : ''}">
-      <ellipse cx="200" cy="124" rx="66" ry="13" fill="#f2d48f"/>
-      <path d="M168 124 Q168 92 200 92 Q232 92 232 124 Z" fill="#f6dd9e"/>
-      <rect x="168" y="114" width="64" height="9" fill="#ff7b6b"/></g>`);
-  }
-  return parts.join('');
+  const panels = [1, 3, 5].map((i) => {
+    const x0 = left + (i - 1) * step + (i === 1 ? 0 : 0);
+    const x1 = left + i * step;
+    const ribPrev = i === 1 ? `L${left} ${rim}` : `Q${f(cx + (x0 - cx) * 0.55)} ${top + 90} ${f(x0)} ${rim - 6}`;
+    return `<path d="M${cx} ${top + 52} ${ribPrev} Q${f((x0 + x1) / 2)} ${rim - 42} ${f(x1)} ${rim - 6} Q${f(cx + (x1 - cx) * 0.55)} ${top + 90} ${cx} ${top + 52}Z" fill="${INK}" opacity=".14"/>`;
+  });
+  return `<g class="umbrella" style="transform-origin:${cx}px ${H}px; rotate:${tilt}deg">
+    <line x1="${cx}" y1="${top}" x2="${cx}" y2="${H}" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>
+    <path d="${canopy}" fill="${INK}" opacity=".12" transform="translate(12 14)"/>
+    <path d="${canopy}" fill="${pal.accent}"/>
+    ${panels.join('')}
+    <path d="${canopy}" fill="none" stroke="${INK}" stroke-width="7" stroke-linejoin="round" transform="translate(-6 -5)"/>
+    <path d="${ribs.join(' ')}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${top - 2}" r="13" fill="${INK}"/>
+  </g>`;
 }
 
 function scarf(o: Outfit): string {
   if (!o.scarf) return '';
+  const [x, y] = NECK;
+  const color = '#c8553d';
   const tail = o.windy
-    ? `<path class="scarf-tail" d="M222 192 Q250 186 268 196 Q284 204 300 196 L302 210 Q284 220 266 212 Q248 204 224 208 Z" fill="#7e57c2"/>`
-    : `<path d="M214 196 L228 196 L232 250 L216 252 Z" fill="#7e57c2"/>
-       <g stroke="#b39ddb" stroke-width="3"><line x1="218" y1="252" x2="218" y2="260"/><line x1="224" y1="251" x2="224" y2="259"/><line x1="230" y1="250" x2="230" y2="258"/></g>`;
-  return `<rect x="168" y="182" width="64" height="20" rx="10" fill="#7e57c2"/>
-    <g stroke="#b39ddb" stroke-width="3"><line x1="182" y1="184" x2="182" y2="200"/><line x1="200" y1="184" x2="200" y2="200"/><line x1="218" y1="184" x2="218" y2="200"/></g>
-    ${tail}`;
-}
-
-function umbrella(o: Outfit): string {
-  // Held in the right hand; tilts into the wind.
-  const tilt = o.veryWindy ? -18 : o.windy ? -9 : 0;
-  const hx = 272;
-  const hy = 232;
-  const canopy = '#ff6f91';
-  const stripe = '#ffd166';
-  // Dome over the top, then scalloped edge back from right to left.
-  let canopyPath = `M156 100 Q${hx} -18 388 100`;
-  const n = 6;
-  const step = (388 - 156) / n;
-  for (let i = 1; i <= n; i++) {
-    const x = 388 - i * step;
-    canopyPath += ` Q${(x + step / 2).toFixed(1)} 84 ${x.toFixed(1)} 100`;
-  }
-  return `<g class="umbrella" transform="rotate(${tilt} ${hx} ${hy})">
-    <line x1="${hx}" y1="54" x2="${hx}" y2="${hy + 14}" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
-    <path d="M${hx} ${hy + 14} q0 14 -12 14 q-10 0 -10 -10" stroke="${INK}" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <path d="${canopyPath} Z" fill="${canopy}"/>
-    <path d="M${hx} 41 Q232 60 218 100 Q245 92 ${hx} 100 Q299 92 326 100 Q312 60 ${hx} 41 Z" fill="${stripe}"/>
-    <circle cx="${hx}" cy="40" r="6" fill="${INK}"/>
+    ? `<path class="scarf-tail" d="M${x + 60} ${y + 10} C${x + 140} ${y - 10} ${x + 200} ${y + 30} ${x + 280} ${y + 5} L${x + 290} ${y + 45} C${x + 210} ${y + 70} ${x + 150} ${y + 40} ${x + 70} ${y + 55}Z"
+        fill="${color}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>`
+    : `<path d="M${x + 30} ${y + 20} C${x + 40} ${y + 90} ${x + 30} ${y + 150} ${x + 45} ${y + 210} L${x + 100} ${y + 200} C${x + 90} ${y + 140} ${x + 95} ${y + 80} ${x + 85} ${y + 20}Z"
+        fill="${color}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+       <g stroke="${INK}" stroke-width="4" stroke-linecap="round"><line x1="${x + 52}" y1="${y + 210}" x2="${x + 50}" y2="${y + 232}"/><line x1="${x + 70}" y1="${y + 207}" x2="${x + 70}" y2="${y + 229}"/><line x1="${x + 88}" y1="${y + 203}" x2="${x + 90}" y2="${y + 225}"/></g>`;
+  return `<g class="scarf">
+    <path d="M${x - 88} ${y - 18} C${x - 35} ${y + 10} ${x + 35} ${y + 10} ${x + 88} ${y - 18} L${x + 94} ${y + 30} C${x + 35} ${y + 64} ${x - 35} ${y + 64} ${x - 94} ${y + 30}Z"
+      fill="${color}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+    <g stroke="${INK}" stroke-width="4" stroke-linecap="round" opacity=".7">
+      <path d="M${x - 52} ${y + 4} l6 42"/><path d="M${x - 17} ${y + 10} l3 44"/><path d="M${x + 17} ${y + 10} l-3 44"/><path d="M${x + 52} ${y + 4} l-6 42"/>
+    </g>
+    ${tail}
   </g>`;
 }
 
-function person(o: Outfit, id: string): string {
-  const style = TOP_STYLE[o.top];
-  const leftArm: Pt[] = [L_SHOULDER, [150, 252], [142, 296]];
-  const rightArm: Pt[] = o.umbrella
-    ? [R_SHOULDER, [262, 258], [272, 232]]
-    : [R_SHOULDER, [266, 196], [280, 156]]; // a friendly wave
-
-  return `<g class="person ${o.umbrella ? '' : 'waving'}">
-    ${legs(o)}
-    ${feet(o)}
-    ${arm(leftArm, style, o, 'l')}
-    ${torso(o, style, id)}
-    ${scarf(o)}
-    ${head(o, style)}
-    ${arm(rightArm, style, o, 'r')}
-  </g>`;
-}
+// ───────────────────────── Scene ─────────────────────────
 
 let counter = 0;
 
-export function renderScene(o: Outfit, seed = 7): string {
+export function renderScene(o: Outfit, persona: Persona, seed = 7): string {
   const id = `wx${++counter}`;
-  const [top, bottom] = SKY_GRADIENT[o.sky];
-  return `<svg class="scene" viewBox="0 0 400 520" role="img" xmlns="http://www.w3.org/2000/svg">
+  const pal = palette(o);
+  return `<svg class="scene" viewBox="0 0 ${W} ${H}" role="img" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="${id}-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/>
-      </linearGradient>
+      <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+        <feColorMatrix values="0 0 0 0 0.12  0 0 0 0 0.11  0 0 0 0 0.1  0 0 0 .55 0"/>
+        <feComposite in2="SourceGraphic" operator="in"/>
+      </filter>
     </defs>
-    <rect width="400" height="520" fill="url(#${id}-sky)"/>
-    ${skyLayer(o)}
-    ${ground(o)}
+    <rect width="${W}" height="${H}" fill="${pal.bg}"/>
+    ${skyLayer(o, pal)}
+    ${hills(pal)}
     ${precipitation(o, seed)}
-    ${person(o, id)}
-    ${o.umbrella ? umbrella(o) : ''}
-    ${windLayer(o)}
+    ${o.umbrella ? umbrella(o, pal) : ''}
+    ${person(o, persona)}
+    ${scarf(o)}
+    ${wind(o)}
+    <rect width="${W}" height="${H}" filter="url(#${id}-grain)" opacity=".22" style="mix-blend-mode:multiply" pointer-events="none"/>
   </svg>`;
 }
