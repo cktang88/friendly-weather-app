@@ -6,6 +6,10 @@
   --muted: #6d6862;
   --paper: #fffdf8;
   --line: #1f1d1a;
+  --field: #ffffff;
+  --rule: #d8d3cb;
+  --hover: #f4f0e8;
+  color-scheme: light dark;
   --serif: 'Fraunces', ui-serif, Georgia, 'Times New Roman', serif;
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink);
@@ -162,7 +166,8 @@ h1 { margin: 0.2em 0; font-family: var(--serif); font-weight: 700; letter-spacin
   padding: 10px 16px;
   border-radius: 999px;
   border: 2px solid var(--line);
-  background: #fff;
+  background: var(--field);
+  color: var(--ink);
   min-width: 0;
 }
 .results { list-style: none; padding: 0; margin: 12px 0 0; }
@@ -172,11 +177,28 @@ h1 { margin: 0.2em 0; font-family: var(--serif); font-weight: 700; letter-spacin
   font: inherit;
   background: none;
   border: 0;
-  border-bottom: 1.5px solid #d8d3cb;
+  border-bottom: 1.5px solid var(--rule);
+  color: var(--ink);
   padding: 10px 4px;
   cursor: pointer;
 }
-.result:hover { background: #f4f0e8; }
+.result:hover { background: var(--hover); }
+
+/* Our own dark theme. The illustration keeps its colours; only the page around it changes. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f3efe6;
+    --muted: #a8a197;
+    --paper: #22201c;
+    --line: #f3efe6;
+    --field: #2c2a25;
+    --rule: #3d3a34;
+    --hover: #2c2a25;
+  }
+  body { background: color-mix(in srgb, var(--tint) 10%, #161513); }
+  .card { box-shadow: 8px 8px 0 #000; }
+  .scene { border-color: #000; }
+}
 
 .loader { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
 .loader span {
