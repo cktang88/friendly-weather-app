@@ -1,11 +1,13 @@
 import './style.css';
 import { describe, outfitFor, summarizeDay, type Outfit, type Top, type Sky } from './outfit';
-import { HAIRSTYLES, randomPersona, renderScene, type Persona } from './illustration';
+import { STYLES, isStyleId, loadStyle } from './styles';
+import { randomPersona, type Persona, type StyleId } from './styles/types';
 import { currentPosition, fetchForecast, searchPlaces, type Forecast, type Place } from './weather';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const PLACE_KEY = 'friendly-weather:place';
 const PERSONA_KEY = 'friendly-weather:persona';
+const STYLE_KEY = 'friendly-weather:style';
 
 type Day = 'today' | 'tomorrow';
 
@@ -14,14 +16,20 @@ interface State {
   forecast: Forecast | null;
   day: Day;
   persona: Persona;
+  style: StyleId;
 }
 
-const state: State = { place: loadPlace(), forecast: null, day: 'today', persona: loadPersona() };
+const state: State = { place: loadPlace(), forecast: null, day: 'today', persona: loadPersona(), style: loadStyleId() };
+
+function loadStyleId(): StyleId {
+  const s = localStorage.getItem(STYLE_KEY);
+  return isStyleId(s) ? s : 'ink';
+}
 
 function loadPersona(): Persona {
   try {
-    const p = JSON.parse(localStorage.getItem(PERSONA_KEY) ?? 'null') as Persona | null;
-    if (p && (HAIRSTYLES as readonly string[]).includes(p.hair)) return p;
+    const p = JSON.parse(localStorage.getItem(PERSONA_KEY) ?? 'null') as Partial<Persona> | null;
+    if (p && typeof p.seed === 'number') return { seed: p.seed, glasses: !!p.glasses };
   } catch {
     /* fall through */
   }
@@ -128,7 +136,8 @@ async function load() {
     // Once 8pm has passed, today's outfit isn't much use; jump to tomorrow.
     state.day = state.forecast.currentHour >= 20 ? 'tomorrow' : 'today';
     render();
-  } catch {
+  } catch (e) {
+    console.error(e);
     app.innerHTML = `<div class="card center">
       <h1>Oops!</h1>
       <p class="muted">The weather is playing hide and seek. Let's try again.</p>
@@ -173,7 +182,16 @@ function checklist(o: Outfit): string[] {
   return items;
 }
 
-function render() {
+let renderToken = 0;
+
+async function render() {
+  const token = ++renderToken;
+  const art = await loadStyle(state.style).catch(() => null);
+  if (token !== renderToken) return; // a newer render started meanwhile
+  if (!art) {
+    state.style = 'ink';
+    return render();
+  }
   const f = state.forecast!;
   const date = state.day === 'today' ? f.today : f.tomorrow;
   const summary = summarizeDay(f.days.get(date) ?? []);
@@ -197,19 +215,31 @@ function render() {
       </div>
     </header>
     <figure class="figure">
-      ${renderScene(outfit, state.persona, date.length + summary.wetHours)}
-      <button class="shuffle" id="shuffle" title="Show someone else">↻ someone else</button>
+      ${art.render(outfit, state.persona, date.length + summary.wetHours)}
+      ${state.style === 'photo' ? '' : '<button class="shuffle" id="shuffle" title="Show someone else">↻ someone else</button>'}
       <figcaption class="sr-only">Illustration of someone dressed for ${dayName}: ${esc(checklist(outfit).join(', '))}.</figcaption>
     </figure>
+    <div class="styles" role="radiogroup" aria-label="Art style">
+      ${STYLES.map((st) => `<button role="radio" class="style-chip" aria-checked="${st.id === state.style}" data-style="${st.id}" title="${st.hint}">${st.label}</button>`).join('')}
+    </div>
     <h1 class="headline">${esc(copy.headline)}</h1>
     <ul class="details">${copy.details.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
     <ul class="wear" aria-label="What to wear">${checklist(outfit).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
     <p class="foot muted">Dressing for the daytime, morning till evening</p>
   </div>
-  <p class="credit muted">Illustrations: <a href="https://www.openpeeps.com" target="_blank" rel="noopener">Open Peeps</a> by Pablo Stanley</p>`;
+  <p class="credit muted">${art.credit(outfit)}</p>`;
 
   document.querySelector('#change')!.addEventListener('click', () => showPicker());
-  document.querySelector('#shuffle')!.addEventListener('click', newPersona);
+  document.querySelector('#shuffle')?.addEventListener('click', newPersona);
+  document.querySelectorAll<HTMLButtonElement>('.style-chip').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.style;
+      if (!isStyleId(id) || id === state.style) return;
+      state.style = id;
+      localStorage.setItem(STYLE_KEY, id);
+      render();
+    }),
+  );
   document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
     b.addEventListener('click', () => {
       state.day = b.dataset.day as Day;
@@ -220,7 +250,7 @@ function render() {
 
 // ───────────── Gallery (?gallery) — every outfit and sky at a glance ─────────────
 
-function renderGallery() {
+async function renderGallery() {
   const cases: Array<[string, number, number, number]> = [
     ['Hot & sunny', 32, 0, 5],
     ['Warm, partly cloudy', 23, 2, 10],
@@ -235,8 +265,13 @@ function renderGallery() {
     ['Cold & very windy', 0, 2, 55],
     ['Wet & warm', 22, 63, 10],
   ];
-  app.innerHTML = `<div class="gallery">${cases
-    .map(([label, feels, code, wind]) => {
+  const params = new URLSearchParams(location.search);
+  const only = params.get('style');
+  const ids = isStyleId(only) ? [only] : STYLES.map((s) => s.id);
+  const sections: string[] = [];
+  for (const id of ids) {
+    const art = await loadStyle(id);
+    const figs = cases.map(([label, feels, code, wind], i) => {
       const wet = [53, 63, 95].includes(code) ? 4 : 0;
       const o = outfitFor({
         feelsLikeC: feels,
@@ -247,9 +282,12 @@ function renderGallery() {
         snowHours: code === 73 ? 4 : 0,
         stormHours: code === 95 ? 2 : 0,
       });
-      return `<figure>${renderScene(o, randomPersona())}<figcaption><b>${label}</b><br>${esc(describe(o).headline)}</figcaption></figure>`;
-    })
-    .join('')}</div>`;
+      const persona = { seed: 1000 + i * 7919, glasses: i % 4 === 1 };
+      return `<figure>${art.render(o, persona, 7)}<figcaption><b>${label}</b><br>${esc(describe(o).headline)}</figcaption></figure>`;
+    });
+    sections.push(`<h2 class="gallery-title">${STYLES.find((s) => s.id === id)!.label}</h2><div class="gallery">${figs.join('')}</div>`);
+  }
+  app.innerHTML = sections.join('');
 }
 
 if (new URLSearchParams(location.search).has('gallery')) renderGallery();
