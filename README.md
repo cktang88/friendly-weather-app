@@ -22,6 +22,8 @@ A friendly weather app that **never shows numbers**. It shows a hand-drawn portr
 
 These thresholds live in `src/outfit.ts` and are easy to tweak.
 
+Live at **https://cktang88.github.io/friendly-weather-app/** (deployed by `.github/workflows/pages.yml` on every push to `main`).
+
 ## Run it
 
 ```sh
