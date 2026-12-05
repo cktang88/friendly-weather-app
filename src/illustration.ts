@@ -54,8 +54,12 @@ const BODIES: Record<Top, BustName[]> = {
   parka: ['FurJacket'],
 };
 
+/** Poses whose own hands are busy (coffee, laptop, pointing, crossed arms). */
+const HANDS_BUSY: BustName[] = ['Coffee', 'Geek', 'PointingUp', 'Sweater', 'DotJacket'];
+
 export function bodyFor(o: Outfit, persona: Persona): BustName {
-  const options = BODIES[o.top];
+  let options = BODIES[o.top];
+  if (o.umbrella) options = options.filter((b) => !HANDS_BUSY.includes(b));
   return options[persona.style % options.length];
 }
 
@@ -84,10 +88,10 @@ function hairFor(o: Outfit, p: Persona): HairName {
   return p.hair;
 }
 
-function person(o: Outfit, p: Persona): string {
+function person(o: Outfit, p: Persona, body: BustName): string {
   const accessory = o.sunglasses ? 'SunglassWayfarer' : p.glasses;
   return `<g class="person"><g transform="translate(${PERSON_X} ${PERSON_Y}) scale(${PERSON_SCALE})">
-    ${BUST[bodyFor(o, p)]}
+    ${BUST[body]}
     <g transform="translate(225 0)">
       ${HAIR[hairFor(o, p)]}
       <g transform="translate(159 186)">${FACE[faceFor(o)]}</g>
@@ -299,15 +303,30 @@ function wind(o: Outfit): string {
 
 // ───────────────────────── Props ─────────────────────────
 
-function umbrella(o: Outfit, pal: Palette): string {
-  const tilt = o.veryWindy ? -14 : o.windy ? -7 : 0;
-  const cx = 540;
-  const top = 40;
-  const rim = 300;
-  const left = 140;
-  const right = 940;
+/** Where the umbrella hand grips the handle, in canvas space. */
+const HAND: [number, number] = [795, 1168];
+
+/** Tops whose sleeves are dark ink (the rest are light, or bare arms for tees). */
+const DARK_SLEEVES: BustName[] = ['PoloSweater', 'SweaterDots', 'Turtleneck', 'FurJacket'];
+
+/**
+ * The umbrella is held in the right hand in front of the chest and tilted
+ * over the head. Built upright around the hand, then rotated about it.
+ * Returns the canopy (drawn behind the head) and the shaft + wrist + fist
+ * (drawn in front of the body) separately.
+ */
+function umbrella(o: Outfit, pal: Palette, body: BustName): { back: string; front: string } {
+  const [hx, hy] = HAND;
+  const tilt = o.veryWindy ? -15 : o.windy ? -11 : -7;
+  const rotate = `rotate(${tilt} ${hx} ${hy})`;
+  const cx = hx;
+  const top = hy - 1115;
+  const rim = top + 255;
+  const left = cx - 400;
+  const right = cx + 400;
   const n = 6;
   const step = (right - left) / n;
+
   // Canopy: dome + scalloped rim (right → left).
   let canopy = `M${left} ${rim} C${left + 40} ${top + 40} ${right - 40} ${top + 40} ${right} ${rim}`;
   for (let i = 1; i <= n; i++) {
@@ -315,26 +334,52 @@ function umbrella(o: Outfit, pal: Palette): string {
     canopy += ` Q${f(x + step / 2)} ${rim - 42} ${f(x)} ${rim}`;
   }
   canopy += 'Z';
-  // Alternate panels in a darker shade.
-  const ribs = Array.from({ length: n - 1 }, (_, i) => {
-    const x = left + (i + 1) * step;
-    return `M${cx} ${top + 52} Q${f(cx + (x - cx) * 0.55)} ${top + 90} ${f(x)} ${rim - 6}`;
-  });
+  const rib = (x: number) => `Q${f(cx + (x - cx) * 0.55)} ${top + 90} ${f(x)} ${rim - 6}`;
+  const ribs = Array.from({ length: n - 1 }, (_, i) => `M${cx} ${top + 52} ${rib(left + (i + 1) * step)}`);
+  // Every other panel slightly darker.
   const panels = [1, 3, 5].map((i) => {
-    const x0 = left + (i - 1) * step + (i === 1 ? 0 : 0);
+    const x0 = left + (i - 1) * step;
     const x1 = left + i * step;
-    const ribPrev = i === 1 ? `L${left} ${rim}` : `Q${f(cx + (x0 - cx) * 0.55)} ${top + 90} ${f(x0)} ${rim - 6}`;
-    return `<path d="M${cx} ${top + 52} ${ribPrev} Q${f((x0 + x1) / 2)} ${rim - 42} ${f(x1)} ${rim - 6} Q${f(cx + (x1 - cx) * 0.55)} ${top + 90} ${cx} ${top + 52}Z" fill="${INK}" opacity=".14"/>`;
+    const prev = i === 1 ? `L${left} ${rim}` : rib(x0);
+    return `<path d="M${cx} ${top + 52} ${prev} Q${f((x0 + x1) / 2)} ${rim - 42} ${f(x1)} ${rim - 6} Q${f(cx + (x1 - cx) * 0.55)} ${top + 90} ${cx} ${top + 52}Z" fill="${INK}" opacity=".14"/>`;
   });
-  return `<g class="umbrella" style="transform-origin:${cx}px ${H}px; rotate:${tilt}deg">
-    <line x1="${cx}" y1="${top}" x2="${cx}" y2="${H}" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>
+
+  const back = `<g class="umbrella"><g transform="${rotate}">
     <path d="${canopy}" fill="${INK}" opacity=".12" transform="translate(12 14)"/>
     <path d="${canopy}" fill="${pal.accent}"/>
     ${panels.join('')}
     <path d="${canopy}" fill="none" stroke="${INK}" stroke-width="7" stroke-linejoin="round" transform="translate(-6 -5)"/>
     <path d="${ribs.join(' ')}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
     <circle cx="${cx}" cy="${top - 2}" r="13" fill="${INK}"/>
+    <line x1="${cx}" y1="${rim - 10}" x2="${cx}" y2="${hy}" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>
+  </g></g>`;
+
+  // Wrist / sleeve cuff below the fist, running out of the bottom of the frame.
+  const bare = o.top === 'tshirt';
+  const sleeve = bare ? PAPER : DARK_SLEEVES.includes(body) ? INK : PAPER;
+  const wrist = `<g transform="${rotate}">
+    <path d="M${hx - 34} ${hy + 30} L${hx - 40} ${H + 40} L${hx + 44} ${H + 40} L${hx + 34} ${hy + 30} Z"
+      fill="${sleeve}" stroke="${sleeve === INK ? PAPER : INK}" stroke-width="6" stroke-linejoin="round"/>
   </g>`;
+
+  // Fist wrapped around the handle (mittens when it's that cold).
+  const fistFill = o.mittens ? '#c8553d' : PAPER;
+  const fist = `<g transform="${rotate}">
+    <rect x="${hx - 42}" y="${hy - 46}" width="84" height="92" rx="32" fill="${fistFill}" stroke="${INK}" stroke-width="7"/>
+    ${o.mittens
+      ? `<path d="M${hx - 30} ${hy + 30} h60" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`
+      : `<g stroke="${INK}" stroke-width="5" stroke-linecap="round" fill="none">
+          <path d="M${hx - 42} ${hy - 14} q16 4 26 -2"/><path d="M${hx - 42} ${hy + 10} q16 4 26 -2"/><path d="M${hx - 40} ${hy + 32} q14 3 22 -3"/>
+        </g>`}
+    <path d="M${hx - 20} ${hy - 40} C${hx + 10} ${hy - 58} ${hx + 46} ${hy - 40} ${hx + 40} ${hy - 12}" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
+  </g>`;
+
+  // Shaft from the canopy down into the fist, with the hooked handle peeking out below.
+  const shaft = `<g transform="${rotate}">
+    <line x1="${cx}" y1="${hy - 400}" x2="${cx}" y2="${hy - 40}" stroke="${INK}" stroke-width="12" stroke-linecap="round"/>
+  </g>`;
+
+  return { back, front: `<g class="umbrella-hand">${shaft}${wrist}${fist}</g>` };
 }
 
 function scarf(o: Outfit): string {
@@ -364,7 +409,9 @@ let counter = 0;
 export function renderScene(o: Outfit, persona: Persona, seed = 7): string {
   const id = `wx${++counter}`;
   const pal = palette(o);
-  return `<svg class="scene" viewBox="0 0 ${W} ${H}" role="img" xmlns="http://www.w3.org/2000/svg">
+  const body = bodyFor(o, persona);
+  const brolly = o.umbrella ? umbrella(o, pal, body) : null;
+  return `<svg class="scene" viewBox="0 0 ${W} ${H}" overflow="hidden" style="overflow:hidden" role="img" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
         <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
@@ -376,9 +423,10 @@ export function renderScene(o: Outfit, persona: Persona, seed = 7): string {
     ${skyLayer(o, pal)}
     ${hills(pal)}
     ${precipitation(o, seed)}
-    ${o.umbrella ? umbrella(o, pal) : ''}
-    ${person(o, persona)}
+    ${brolly?.back ?? ''}
+    ${person(o, persona, body)}
     ${scarf(o)}
+    ${brolly?.front ?? ''}
     ${wind(o)}
     <rect width="${W}" height="${H}" filter="url(#${id}-grain)" opacity=".22" style="mix-blend-mode:multiply" pointer-events="none"/>
   </svg>`;
